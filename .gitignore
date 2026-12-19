@@ -1,0 +1,23 @@
+# Allowlist: ignore everything, then un-ignore the app's own files.
+*
+!.gitignore
+!.nojekyll
+!README.md
+!index.html
+!manifest.webmanifest
+!sw.js
+!css/
+!css/*.css
+!js/
+!js/*.js
+!icons/
+!icons/*.svg
+!icons/*.png
+
+# Never commit secrets or local tooling, even if added above by mistake.
+.env
+.env.*
+*.pem
+*.key
+.claude/
+.DS_Store
