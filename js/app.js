@@ -68,6 +68,7 @@ function sheet(html, mount) {
 }
 
 function thumbHTML(ex, cls = 'thumb') {
+  if (ex.thumb) return `<div class="${cls}"><img alt="" data-media="${h(ex.thumb)}"></div>`;
   const m = ex.media?.find((x) => x.kind === 'image') || ex.media?.find((x) => x.kind === 'link' && ytId(x.url));
   if (!m) return `<div class="${cls} initials">${initials(ex.name)}</div>`;
   if (m.kind === 'link') return `<div class="${cls}"><img alt="" loading="lazy" src="https://img.youtube.com/vi/${ytId(m.url)}/mqdefault.jpg"></div>`;
@@ -83,13 +84,24 @@ function mediaTile(m, removable = false) {
   return `<div class="media-tile" data-open="${h(m.id)}">${inner}${removable ? `<button class="tile-x" data-remove-media="${h(m.id)}" aria-label="Remove">✕</button>` : ''}</div>`;
 }
 
-async function hydrateMedia(root = document) {
-  for (const el of root.querySelectorAll('[data-media]:not([src])')) {
-    const url = await mediaURL(el.dataset.media).catch(() => null);
-    if (url) { el.src = url; if (el.tagName === 'VIDEO') el.currentTime = 0.1; }
-    else el.closest('.media-tile, .thumb')?.classList.add('missing');
+async function loadMedia(el) {
+  const url = await mediaURL(el.dataset.media).catch(() => null);
+  if (url) { el.src = url; if (el.tagName === 'VIDEO') el.currentTime = 0.1; }
+  else el.closest('.media-tile, .thumb')?.classList.add('missing');
+}
+// Load images only when they are about to scroll into view.
+const lazy = 'IntersectionObserver' in window && new IntersectionObserver((entries) => {
+  for (const en of entries) if (en.isIntersecting) { lazy.unobserve(en.target); loadMedia(en.target); }
+}, { rootMargin: '400px 0px' });
+function hydrateMedia(root = document) {
+  for (const el of root.querySelectorAll('[data-media]:not([src]):not([data-lazy])')) {
+    if (lazy) { el.dataset.lazy = '1'; lazy.observe(el); } else loadMedia(el);
   }
 }
+const creditHTML = (ex) => {
+  const c = [...new Set((ex.media || []).map((m) => m.credit).filter(Boolean))];
+  return c.length ? `<p class="credit">${c.map(h).join(' · ')}</p>` : '';
+};
 
 function openMedia(m) {
   let body;
@@ -97,7 +109,7 @@ function openMedia(m) {
   else if (m.kind === 'video') body = `<video class="viewer-media" controls playsinline autoplay data-media="${h(m.path)}"></video>`;
   else if (ytId(m.url)) body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${ytId(m.url)}?playsinline=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
   else { window.open(m.url, '_blank', 'noopener'); return; }
-  sheet(`<div class="viewer">${body}</div><button class="btn wide" data-close>Close</button>`, (el) => hydrateMedia(el));
+  sheet(`<div class="viewer">${body}${m.credit ? `<p class="credit">${h(m.credit)}</p>` : ''}</div><button class="btn wide" data-close>Close</button>`, (el) => hydrateMedia(el));
 }
 
 function bindMediaTiles(root, ex) {
@@ -114,12 +126,16 @@ function pickExercises({ title, selected = [], multi, onDone }) {
   const listHTML = (q = '') => {
     const all = exercises().filter((e) => !q || (e.name + ' ' + (e.muscle || '')).toLowerCase().includes(q.toLowerCase()));
     if (!all.length) return `<p class="muted center pad">${q ? 'No match.' : 'No exercises yet.'} Type a name above and tap “Create”.</p>`;
-    return all.map((e) => `
+    const cap = 120;
+    const more = all.length > cap ? `<p class="muted small center pad">Showing ${cap} of ${all.length}. Type to narrow it down.</p>` : '';
+    const sel = all.filter((e) => chosen.has(e.id));
+    const shown = [...sel, ...all.filter((e) => !chosen.has(e.id))].slice(0, Math.max(cap, sel.length));
+    return shown.map((e) => `
       <label class="pick-row">
         ${multi ? `<input type="checkbox" value="${e.id}" aria-label="${h(e.name)}" ${chosen.has(e.id) ? 'checked' : ''}>` : `<input type="radio" name="pick" value="${e.id}" aria-label="${h(e.name)}">`}
         ${thumbHTML(e, 'thumb sm')}
-        <span class="grow"><span class="title">${h(e.name)}</span>${e.muscle ? `<span class="meta">${h(e.muscle)}</span>` : ''}</span>
-      </label>`).join('');
+        <span class="grow"><span class="title">${h(e.name)}</span>${e.muscle ? `<span class="meta">${h(e.muscle)}${e.equipment ? ' · ' + h(e.equipment) : ''}</span>` : ''}</span>
+      </label>`).join('') + more;
   };
   sheet(`
     <h2 class="sheet-title">${h(title)}</h2>
@@ -226,7 +242,7 @@ function viewLog(exId, date = todayStr()) {
         <a class="pill-link" href="#/exercise/${ex.id}">Details</a>
       </div>
     </header>
-    ${ex.media?.length ? `<div class="media-strip">${ex.media.map((m) => mediaTile(m)).join('')}</div>` : ''}
+    ${ex.media?.length ? `<div class="media-strip">${ex.media.map((m) => mediaTile(m)).join('')}</div>${creditHTML(ex)}` : ''}
     ${ex.notes ? `<details class="panel notes"><summary>How to do it</summary><p>${h(ex.notes).replace(/\n/g, '<br>')}</p></details>` : ''}
     ${last ? `<section class="panel last">
         <div class="panel-head"><span class="eyebrow">Last time</span><span class="muted">${h(fmtShort(last.date))} · ${h(ago(last.date))}</span></div>
@@ -365,15 +381,22 @@ function viewExercises() {
   const groups = {};
   for (const e of all) (groups[e.muscle?.trim() || 'Other'] ||= []).push(e);
   const names = Object.keys(groups).sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+  const planned = new Set(DAYS.flatMap(([d]) => day(d).exerciseIds));
+  const mine = all.filter((e) => planned.has(e.id) || logsFor(e.id).length);
+  const big = all.length > 40; // collapse groups once the library is large
+  const card = (e, g) => {
+    const last = logsFor(e.id)[0];
+    return `<a class="card ex-card" href="#/exercise/${e.id}" data-name="${h((e.name + ' ' + g).toLowerCase())}">${thumbHTML(e)}
+      <div class="grow"><div class="title">${h(e.name)}</div><div class="meta">${last ? `Last ${h(fmtShort(last.date))}: ${h(setsInline(last.sets))}` : h(e.equipment || 'Not logged yet')}</div></div><span class="chev">›</span></a>`;
+  };
+  const group = (label, list, open) => big
+    ? `<details class="group" ${open ? 'open' : ''}><summary>${h(label)}<span>${list.length}</span></summary><div class="list">${list.map((e) => card(e, label)).join('')}</div></details>`
+    : `<div class="list-label">${h(label)}</div><div class="list">${list.map((e) => card(e, label)).join('')}</div>`;
   $view.innerHTML = `
     <header class="page-head row"><h1>Exercises</h1><a class="btn primary small" href="#/exercise/new/edit">+ New</a></header>
     ${all.length > 6 ? '<input type="search" class="search" placeholder="Search exercises" data-q>' : ''}
     <div data-list>
-    ${all.length ? names.map((g) => `<div class="list-label">${h(g)}</div><div class="list">${groups[g].map((e) => {
-      const last = logsFor(e.id)[0];
-      return `<a class="card ex-card" href="#/exercise/${e.id}" data-name="${h((e.name + ' ' + g).toLowerCase())}">${thumbHTML(e)}
-        <div class="grow"><div class="title">${h(e.name)}</div><div class="meta">${last ? `Last ${h(fmtShort(last.date))}: ${h(setsInline(last.sets))}` : 'Not logged yet'}</div></div><span class="chev">›</span></a>`;
-    }).join('')}</div>`).join('')
+    ${all.length ? (big && mine.length ? group('In your plan', mine, true) : '') + names.map((g) => group(g, groups[g], !big)).join('')
     : `<div class="empty"><p>Your exercise library is empty.</p>
         <a class="btn primary" href="#/exercise/new/edit">Add an exercise</a>
         <button class="btn ghost" data-starters>Add ${STARTERS.length} common exercises</button></div>`}
@@ -382,10 +405,16 @@ function viewExercises() {
     for (const [name, muscle] of STARTERS) store.put('exercises', { id: uid(), name, muscle, notes: '', media: [] });
     toast('Added starter exercises'); viewExercises();
   });
+  $view.querySelectorAll('details.group').forEach((d) => (d.dataset.wasOpen = d.open ? '1' : ''));
   $view.querySelector('[data-q]')?.addEventListener('input', (e) => {
     const q = e.target.value.toLowerCase();
     $view.querySelectorAll('[data-name]').forEach((c) => (c.hidden = !c.dataset.name.includes(q)));
-    $view.querySelectorAll('.list').forEach((l) => { const hide = ![...l.children].some((c) => !c.hidden); l.hidden = hide; l.previousElementSibling.hidden = hide; });
+    $view.querySelectorAll('.list').forEach((l) => {
+      const hide = ![...l.children].some((c) => !c.hidden);
+      const wrap = l.closest('details');
+      if (wrap) { wrap.hidden = hide; if (q) wrap.open = true; else wrap.open = wrap.dataset.wasOpen === '1'; }
+      else { l.hidden = hide; l.previousElementSibling.hidden = hide; }
+    });
   });
   hydrateMedia($view);
 }
@@ -403,7 +432,7 @@ function viewExercise(id) {
       <div class="row"><h1>${h(ex.name)}</h1><a class="btn small" href="#/exercise/${id}/edit">Edit</a></div>
       <div class="muted">${h(ex.muscle || '')}${ex.muscle && on.length ? ' · ' : ''}${on.length ? 'On ' + on.map(([, n]) => n.slice(0, 3)).join(', ') : ''}</div>
     </header>
-    ${ex.media?.length ? `<div class="media-grid">${ex.media.map((m) => mediaTile(m)).join('')}</div>` : ''}
+    ${ex.media?.length ? `<div class="media-grid">${ex.media.map((m) => mediaTile(m)).join('')}</div>${creditHTML(ex)}` : ''}
     ${ex.notes ? `<section class="panel"><div class="eyebrow">How to do it</div><p>${h(ex.notes).replace(/\n/g, '<br>')}</p></section>` : ''}
     <a class="btn primary wide" href="#/log/${id}/${todayStr()}">${logOn(id, todayStr()) ? 'View today’s log' : 'Log it today'}</a>
     ${logs.length ? `<section class="panel">

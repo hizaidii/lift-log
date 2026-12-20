@@ -14,12 +14,17 @@ function db() {
     const r = indexedDB.open('liftlog-media', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('blobs');
     r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
+    r.onerror = () => { dbp = null; rej(r.error); };
+    r.onblocked = () => { dbp = null; rej(new Error('Local storage blocked')); };
   });
+  dbp.catch(() => { dbp = null; });
   return dbp;
 }
+// If the on-device store is unavailable or stuck (private browsing, a blocked
+// upgrade), give up after a few seconds instead of hanging every image.
+const timeout = (p, ms = 3000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Local storage timed out')), ms))]);
 async function idb(mode, fn) {
-  const d = await db();
+  const d = await timeout(db());
   return new Promise((res, rej) => {
     const tx = d.transaction('blobs', mode);
     const req = fn(tx.objectStore('blobs'));
@@ -33,7 +38,7 @@ const putLocal = (path, blob) => idb('readwrite', (s) => s.put(blob, path));
 const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING)) || []; } catch { return []; } };
 const setPending = (list) => localStorage.setItem(PENDING, JSON.stringify([...new Set(list)]));
 
-const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4' };
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', m4v: 'video/mp4' };
 const mimeOf = (path) => MIME[path.split('.').pop().toLowerCase()] || 'application/octet-stream';
 
 function compressImage(file, max = 1400, quality = 0.82) {
@@ -104,7 +109,8 @@ function toB64(blob) {
 
 async function flush() {
   for (const path of pending()) {
-    const blob = await getLocal(path).catch(() => null);
+    let blob;
+    try { blob = await getLocal(path); } catch { return; } // storage busy: keep it queued for next sync
     if (blob) {
       const r = await api(`/contents/${path}`, {
         method: 'PUT',

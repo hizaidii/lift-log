@@ -284,3 +284,16 @@ textarea { resize: vertical; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.warn { background: var(--danger); color: #fff; }
+
+/* ---------- big library ---------- */
+details.group { margin-top: 10px; }
+details.group > summary {
+  list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 14px; border-radius: var(--radius); background: var(--surface); font-weight: 700;
+}
+details.group > summary::-webkit-details-marker { display: none; }
+details.group > summary span { color: var(--muted); font-weight: 600; font-size: 0.85rem; }
+details.group > summary span::after { content: "  ▾"; }
+details.group[open] > summary { margin-bottom: 8px; }
+details.group[open] > summary span::after { content: "  ▴"; }
+.credit { font-size: 0.72rem; color: var(--muted); margin: 6px 2px 0; }
