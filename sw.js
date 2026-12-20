@@ -1,6 +1,6 @@
 // Offline support: serve the app from cache when there's no signal at the gym,
 // but always try the network first so updates show up right away.
-const CACHE = 'liftlog-v1';
+const CACHE = 'liftlog-v2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/sync.js', 'js/media.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

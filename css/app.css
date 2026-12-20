@@ -26,12 +26,17 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* iPhone home-screen apps with a see-through status bar: when a page is shorter
+   than the screen, iOS measures the screen short by the status-bar height and
+   fixed bars stop above the bottom edge. Keeping the page at least screen-tall
+   (plus that status-bar height) stops that. */
+html { -webkit-text-size-adjust: 100%; min-height: calc(100% + env(safe-area-inset-top, 0px)); background: var(--bg); }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  min-height: 100vh; min-height: 100lvh;
   padding-bottom: calc(var(--tabbar) + var(--safe-b) + 24px);
 }
 body.no-scroll { overflow: hidden; }
@@ -80,12 +85,18 @@ p { margin: 0.4em 0; }
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 -1px 0 var(--line);
 }
+/* Backup: if a gap still opens below the bar, fill it with the bar's colour. */
+.tabbar::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 120px;
+  background: var(--surface);
+}
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 0.72rem; font-weight: 600; }
 .tabbar svg { width: 24px; height: 24px; fill: currentColor; }
 .tabbar a.on { color: var(--accent); }
 
 @media (min-width: 900px) {
   body { padding-bottom: 40px; }
+  .tabbar::after { display: none; }
   .appbar { max-width: 680px; margin: 0 auto; padding-top: 16px; }
   .tabbar {
     position: fixed; top: 0; bottom: 0; left: 0; right: auto; width: 96px; height: auto;
