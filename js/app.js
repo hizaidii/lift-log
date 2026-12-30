@@ -227,10 +227,12 @@ function viewLog(exId, date = todayStr()) {
   const existing = logOn(exId, date);
   const last = lastBefore(exId, date);
   const history = logsFor(exId).filter((l) => l.date !== date);
-  const prefilled = !existing && last;
+  // A new session starts with empty inputs — one per set done last time (or 3 if there's no history) —
+  // and last session's numbers show as placeholder hints, so you can type straight over them.
+  const hints = last?.sets || [];
+  const blank = () => ({ reps: null, weight: null });
   let sets = existing ? existing.sets.map((s) => ({ ...s }))
-    : last ? last.sets.map((s) => ({ ...s }))
-    : [{ reps: null, weight: null }, { reps: null, weight: null }, { reps: null, weight: null }];
+    : Array.from({ length: hints.length || 3 }, blank);
   const best = history.length ? Math.max(...history.map(topWeight)) : 0;
 
   $view.innerHTML = `
@@ -251,7 +253,7 @@ function viewLog(exId, date = todayStr()) {
         ${best ? `<div class="muted small">Best weight: <b>${best} ${unit()}</b></div>` : ''}
       </section>` : `<section class="panel last"><span class="muted">First time logging this exercise.</span></section>`}
     <section class="panel">
-      <div class="panel-head"><span class="eyebrow">${existing ? 'Logged sets' : 'This session'}</span>${prefilled ? '<span class="muted small">pre-filled from last time</span>' : ''}</div>
+      <div class="panel-head"><span class="eyebrow">${existing ? 'Logged sets' : 'This session'}</span>${!existing && hints.length ? '<span class="muted small">hints from last time</span>' : ''}</div>
       <div class="sets-grid head"><span>Set</span><span>Reps</span><span>Weight (${unit()})</span><span></span></div>
       <div data-rows></div>
       <div class="row-actions">
@@ -272,25 +274,30 @@ function viewLog(exId, date = todayStr()) {
     </section>` : ''}`;
 
   const rowsEl = $view.querySelector('[data-rows]');
+  const defaultWeight = unit() === 'kg' ? '20' : '45';
   const renderRows = () => {
-    rowsEl.innerHTML = sets.map((s, i) => `
+    rowsEl.innerHTML = sets.map((s, i) => {
+      const hint = hints[i];
+      const repsPh = hint ? hint.reps ?? '–' : '12';
+      const weightPh = hint ? hint.weight ?? 'BW' : defaultWeight;
+      return `
       <div class="sets-grid">
         <span class="set-no">${i + 1}</span>
-        <input type="number" inputmode="numeric" min="0" step="1" placeholder="12" value="${s.reps ?? ''}" data-i="${i}" data-k="reps" aria-label="Set ${i + 1} reps">
-        <input type="number" inputmode="decimal" min="0" step="any" placeholder="${unit() === 'kg' ? '20' : '45'}" value="${s.weight ?? ''}" data-i="${i}" data-k="weight" aria-label="Set ${i + 1} weight">
+        <input type="number" inputmode="numeric" min="0" step="1" placeholder="${h(repsPh)}" value="${s.reps ?? ''}" data-i="${i}" data-k="reps" aria-label="Set ${i + 1} reps">
+        <input type="number" inputmode="decimal" min="0" step="any" placeholder="${h(weightPh)}" value="${s.weight ?? ''}" data-i="${i}" data-k="weight" aria-label="Set ${i + 1} weight">
         <button class="icon-btn sm" data-rm="${i}" aria-label="Remove set ${i + 1}">✕</button>
-      </div>`).join('') || '<p class="muted small center">No sets. Tap “Add set”.</p>';
+      </div>`;
+    }).join('') || '<p class="muted small center">No sets. Tap “Add set”.</p>';
   };
   renderRows();
   rowsEl.addEventListener('input', (e) => { const { i, k } = e.target.dataset; if (i != null) sets[i][k] = num(e.target.value); });
   rowsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { sets.splice(+b.dataset.rm, 1); renderRows(); } });
   $view.querySelector('[data-add]').onclick = () => {
-    const prev = sets[sets.length - 1];
-    sets.push(prev ? { ...prev } : { reps: null, weight: null });
+    sets.push(blank());
     renderRows();
     rowsEl.querySelector(`[data-i="${sets.length - 1}"][data-k="reps"]`)?.focus();
   };
-  $view.querySelector('[data-clear]').onclick = () => { sets = sets.map(() => ({ reps: null, weight: null })); renderRows(); };
+  $view.querySelector('[data-clear]').onclick = () => { sets = sets.map(blank); renderRows(); };
   $view.querySelector('[data-date]').onchange = (e) => e.target.value && go(`#/log/${exId}/${e.target.value}`, true);
   $view.querySelector('[data-save]').onclick = () => {
     const clean = sets.filter((s) => s.reps != null || s.weight != null);
