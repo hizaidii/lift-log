@@ -6,6 +6,7 @@ import { sync, config, ready, locked, connect, unlock, disconnect, syncNow, sche
 import { addFile, mediaURL, pendingCount } from './media.js';
 
 const $view = document.getElementById('view');
+const $scroller = document.getElementById('scroller');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const unit = () => store.data.settings.unit || 'lbs';
 let liveRefresh = false; // whether the current view can safely re-render on remote changes
@@ -92,7 +93,7 @@ async function loadMedia(el) {
 // Load images only when they are about to scroll into view.
 const lazy = 'IntersectionObserver' in window && new IntersectionObserver((entries) => {
   for (const en of entries) if (en.isIntersecting) { lazy.unobserve(en.target); loadMedia(en.target); }
-}, { rootMargin: '400px 0px' });
+}, { root: $scroller, rootMargin: '400px 0px' });
 function hydrateMedia(root = document) {
   for (const el of root.querySelectorAll('[data-media]:not([src]):not([data-lazy])')) {
     if (lazy) { el.dataset.lazy = '1'; lazy.observe(el); } else loadMedia(el);
@@ -629,8 +630,13 @@ window.addEventListener('hashchange', () => {
   const sameView = lastHash.split('/')[1] === location.hash.split('/')[1];
   lastHash = location.hash;
   route();
-  if (!sameView) window.scrollTo(0, 0);
+  if (!sameView) $scroller.scrollTop = 0;
 });
+
+// iOS sometimes leaves the whole page shifted after the keyboard closes; snap it back.
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (!typing() && (window.scrollY || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+}, 100));
 
 // Don't re-render under someone who is typing.
 const typing = () => document.activeElement?.matches?.('input, textarea, select');

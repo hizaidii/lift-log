@@ -26,20 +26,23 @@
 }
 
 * { box-sizing: border-box; }
-/* iPhone home-screen apps with a see-through status bar: when a page is shorter
-   than the screen, iOS measures the screen short by the status-bar height and
-   fixed bars stop above the bottom edge. Keeping the page at least screen-tall
-   (plus that status-bar height) stops that. */
-html { -webkit-text-size-adjust: 100%; min-height: calc(100% + env(safe-area-inset-top, 0px)); background: var(--bg); }
+/* App-style shell: the page itself never scrolls — only .scroller does, and the
+   tab bar sits in normal layout under it. On iPhone (especially home-screen apps)
+   a position:fixed bar on a scrolling page drifts up or down while you scroll or
+   after the keyboard closes; with nothing for it to drift against, it stays put.
+   html is painted the tab bar's colour so any gap iOS leaves at the very bottom
+   blends into the bar. */
+html { -webkit-text-size-adjust: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--surface); }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  min-height: 100vh; min-height: 100lvh;
-  padding-bottom: calc(var(--tabbar) + var(--safe-b) + 24px);
+  height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none;
+  display: flex; flex-direction: column;
 }
-body.no-scroll { overflow: hidden; }
+.scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+body.no-scroll .scroller { overflow: hidden; }
 a { color: inherit; text-decoration: none; }
 h1, h2 { margin: 0; line-height: 1.2; }
 h1 { font-size: 1.55rem; letter-spacing: -0.01em; }
@@ -74,29 +77,24 @@ p { margin: 0.4em 0; }
 .sync-dot.locked::after { background: #f0b445; }
 @keyframes pulse { to { opacity: 0.3; } }
 
-.view { max-width: 680px; margin: 0 auto; padding: 4px 16px 0; }
+.view { max-width: 680px; margin: 0 auto; padding: 4px 16px 24px; }
 .view > * + * { margin-top: 14px; }
 
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  flex: none; position: relative; z-index: 20;
   display: grid; grid-template-columns: repeat(4, 1fr);
   height: calc(var(--tabbar) + var(--safe-b)); padding-bottom: var(--safe-b);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 -1px 0 var(--line);
 }
-/* Backup: if a gap still opens below the bar, fill it with the bar's colour. */
-.tabbar::after {
-  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 120px;
-  background: var(--surface);
-}
 .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 0.72rem; font-weight: 600; }
 .tabbar svg { width: 24px; height: 24px; fill: currentColor; }
 .tabbar a.on { color: var(--accent); }
 
 @media (min-width: 900px) {
-  body { padding-bottom: 40px; }
-  .tabbar::after { display: none; }
+  html { background: var(--bg); }
+  .view { padding-bottom: 40px; }
   .appbar { max-width: 680px; margin: 0 auto; padding-top: 16px; }
   .tabbar {
     position: fixed; top: 0; bottom: 0; left: 0; right: auto; width: 96px; height: auto;
@@ -200,7 +198,7 @@ textarea { resize: vertical; }
 .icon-btn:disabled { opacity: 0.25; }
 
 .actions-bar {
-  position: sticky; bottom: calc(var(--tabbar) + var(--safe-b) + 8px); z-index: 5;
+  position: sticky; bottom: 8px; z-index: 5;
   display: flex; gap: 8px; padding: 8px; border-radius: 18px;
   background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
