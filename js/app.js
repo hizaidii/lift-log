@@ -59,7 +59,7 @@ function sheet(html, mount) {
   requestAnimationFrame(() => wrap.classList.add('open'));
   const close = () => {
     wrap.classList.remove('open');
-    document.body.classList.remove('no-scroll');
+    if (!document.querySelector('.sheet-wrap.open')) document.body.classList.remove('no-scroll');
     setTimeout(() => wrap.remove(), 250);
   };
   wrap.querySelector('.sheet-backdrop').onclick = close;
@@ -68,13 +68,27 @@ function sheet(html, mount) {
   return close;
 }
 
+// What opens when you tap an exercise's thumbnail: its first image (the animated GIF), else a video.
+const viewable = (ex) => ex?.media?.find((x) => x.kind === 'image') || ex?.media?.find((x) => x.kind === 'link' && ytId(x.url))
+  || ex?.media?.find((x) => x.kind === 'video');
+
 function thumbHTML(ex, cls = 'thumb') {
-  if (ex.thumb) return `<div class="${cls}"><img alt="" data-media="${h(ex.thumb)}"></div>`;
+  const view = viewable(ex) ? ` viewable" data-view="${h(ex.id)}" role="button" aria-label="View ${h(ex.name)}` : '';
+  if (ex.thumb) return `<div class="${cls}${view}"><img alt="" data-media="${h(ex.thumb)}"></div>`;
   const m = ex.media?.find((x) => x.kind === 'image') || ex.media?.find((x) => x.kind === 'link' && ytId(x.url));
-  if (!m) return `<div class="${cls} initials">${initials(ex.name)}</div>`;
-  if (m.kind === 'link') return `<div class="${cls}"><img alt="" loading="lazy" src="https://img.youtube.com/vi/${ytId(m.url)}/mqdefault.jpg"></div>`;
-  return `<div class="${cls}"><img alt="" data-media="${h(m.path)}"></div>`;
+  if (!m) return `<div class="${cls} initials${view}">${initials(ex.name)}</div>`;
+  if (m.kind === 'link') return `<div class="${cls}${view}"><img alt="" loading="lazy" src="https://img.youtube.com/vi/${ytId(m.url)}/mqdefault.jpg"></div>`;
+  return `<div class="${cls}${view}"><img alt="" data-media="${h(m.path)}"></div>`;
 }
+// Tapping a thumbnail anywhere (workout, plan, exercise list, picker) opens it in the viewer
+// instead of following the row's link or ticking its checkbox.
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-view]');
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  const m = viewable(exercise(t.dataset.view));
+  if (m) openMedia(m);
+}, true);
 
 function mediaTile(m, removable = false) {
   let inner;
@@ -90,13 +104,16 @@ async function loadMedia(el) {
   if (url) { el.src = url; if (el.tagName === 'VIDEO') el.currentTime = 0.1; }
   else el.closest('.media-tile, .thumb')?.classList.add('missing');
 }
-// Load images only when they are about to scroll into view.
-const lazy = 'IntersectionObserver' in window && new IntersectionObserver((entries) => {
-  for (const en of entries) if (en.isIntersecting) { lazy.unobserve(en.target); loadMedia(en.target); }
-}, { root: $scroller, rootMargin: '400px 0px' });
+// Load images only when they are about to scroll into view. Pages scroll inside $scroller;
+// sheets (viewer, picker) live outside it, so they need an observer watching the screen instead.
+const observer = (root) => 'IntersectionObserver' in window && new IntersectionObserver((entries, io) => {
+  for (const en of entries) if (en.isIntersecting) { io.unobserve(en.target); loadMedia(en.target); }
+}, { root, rootMargin: '400px 0px' });
+const lazyPage = observer($scroller), lazyScreen = observer(null);
 function hydrateMedia(root = document) {
   for (const el of root.querySelectorAll('[data-media]:not([src]):not([data-lazy])')) {
-    if (lazy) { el.dataset.lazy = '1'; lazy.observe(el); } else loadMedia(el);
+    const io = $scroller.contains(el) ? lazyPage : lazyScreen;
+    if (io) { el.dataset.lazy = '1'; io.observe(el); } else loadMedia(el);
   }
 }
 const creditHTML = (ex) => {
@@ -632,6 +649,19 @@ window.addEventListener('hashchange', () => {
   route();
   if (!sameView) $scroller.scrollTop = 0;
 });
+
+// iPhone home-screen app: iOS reports the screen short by the status bar's height, which
+// left a gap under the tab bar. When the app fills the screen, size it to the real screen.
+function fitScreen() {
+  const portrait = matchMedia('(orientation: portrait)').matches;
+  const a = Math.min(screen.width, screen.height), b = Math.max(screen.width, screen.height);
+  const [w, hgt] = portrait ? [a, b] : [b, a];
+  const full = navigator.standalone === true && Math.abs(innerWidth - w) <= 1 && innerHeight < hgt;
+  document.documentElement.style.setProperty('--app-h', full ? hgt + 'px' : '');
+}
+fitScreen();
+addEventListener('resize', fitScreen);
+addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
 
 // iOS sometimes leaves the whole page shifted after the keyboard closes; snap it back.
 document.addEventListener('focusout', () => setTimeout(() => {

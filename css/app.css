@@ -38,7 +38,8 @@ body {
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none;
+  position: fixed; top: 0; left: 0; right: 0;
+  height: 100vh; height: 100dvh; height: var(--app-h, 100dvh); overflow: hidden; overscroll-behavior: none;
   display: flex; flex-direction: column;
 }
 .scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
@@ -140,6 +141,7 @@ a.card:active { transform: scale(0.99); }
 .thumb { width: 52px; height: 52px; flex: none; border-radius: 12px; overflow: hidden; background: var(--raised); display: grid; place-items: center; }
 .thumb.sm { width: 36px; height: 36px; border-radius: 9px; font-size: 0.75rem; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb.viewable { cursor: zoom-in; }
 .thumb.initials { font-weight: 800; color: var(--muted); letter-spacing: 0.02em; }
 
 .panel { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; }
@@ -248,7 +250,9 @@ textarea { resize: vertical; }
 .sync-line.ok, .sync-line.idle { color: var(--ok); }
 
 /* ---------- sheet ---------- */
-.sheet-wrap { position: fixed; inset: 0; z-index: 50; }
+/* Sheets and toasts are positioned against <body> (the full-screen app box), not the
+   screen iOS reports, so they reach the real bottom edge too. */
+.sheet-wrap { position: absolute; inset: 0; z-index: 50; }
 .sheet-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.5); opacity: 0; transition: opacity 0.2s; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 88vh; overflow-y: auto;
@@ -275,7 +279,7 @@ textarea { resize: vertical; }
 
 /* ---------- toast ---------- */
 .toast {
-  position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + 80px); z-index: 60;
+  position: absolute; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + 80px); z-index: 60;
   transform: translate(-50%, 20px); opacity: 0; transition: 0.25s;
   background: var(--text); color: var(--bg); font-weight: 650; padding: 10px 16px; border-radius: 12px;
   max-width: calc(100% - 32px); box-shadow: 0 8px 24px rgba(0,0,0,0.3);
